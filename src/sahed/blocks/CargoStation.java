@@ -1079,20 +1079,7 @@ public class CargoStation extends Block{
                         row.update(() -> load.setText(String.valueOf(batteryLoad)));
                     }).left().row();
 
-                    Label batteryStats = new Label("");
-                    t.add(batteryStats).left().colspan(5).padTop(2f).row();
-
-                    Label hint = new Label(Core.bundle.get("more-drones.station.battery-hint"));
-                    hint.setWrap(true);
-                    t.add(hint).left().width(300f).row();
-
-                    t.update(() -> {
-                        toggle.setChecked(batteryLoad > 0);
-                        batteryStats.setText(Core.bundle.format("more-drones.station.battery-stats",
-                            Math.min(items.get(SItems.batteryCharged), maxCharged), maxCharged,
-                            batteryCargoCount(), batteryLoad,
-                            cargoCount(), cargoCapacity));
-                    });
+                    t.update(() -> toggle.setChecked(batteryLoad > 0));
                 }).colspan(2).padBottom(4f).row();
             }
 
