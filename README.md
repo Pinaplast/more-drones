@@ -6,7 +6,9 @@ A Mindustry **v160** (Serpulo) Java mod: a small production chain and a kamikaze
 
 ## Status
 
-Current release: **0.4.1**. The **balance pass is done**: production times, power draw, block costs and research costs are final for now. Build costs match vanilla blocks of the same tier, and the tech tree attaches to vanilla and ECLIPSE nodes. The mod is not abandoned - development continues with new content, fixes and further balance tweaks in later versions.
+Current release: **0.5.0**. The **balance pass is done**: production times, power draw, block costs and research costs are final for now. Build costs match vanilla blocks of the same tier, and the tech tree attaches to vanilla and ECLIPSE nodes. The mod is not abandoned - development continues with new content, fixes and further balance tweaks in later versions.
+
+0.5.0 adds charged-battery cargo to the logistics line: a cargo station always keeps its 4-cell fuel reserve and can ship extra charged cells as cargo up to a per-station limit (default 40 per trip, 0 = off). Battery cargo shares the 200-item hold, is explosive, and a pure receiver unloads the surplus into neighbouring blocks.
 
 0.4.0 adds a cargo drone logistics line - a drone factory produces cargo drones as items, and a pair of cargo/liquid stations ships up to 200 items or 400 liquid per automatic round trip - and a 3x3 electro station with a 1000 power buffer.
 
@@ -22,7 +24,7 @@ Current release: **0.4.1**. The **balance pass is done**: production times, powe
 
 The launcher is rotatable: it launches in the direction it faces and refuses to fire when the tile in front is blocked. The route map supports panning, pinch zoom and +/- buttons (the mouse wheel is left to the camera).
 
-Cargo stations work in pairs: pick the second station from the list in the first station's menu (or tap it), then draw up to 8 waypoints on the map. The link is shown only in the station menu (no world line) and survives save/load. The sending station keeps one cargo drone, 4 charged batteries and 10 empty ones; one charged battery lasts a full round trip, and a full empty buffer stops shipments until the empties are taken out. The drone parks on the station pad between flights (it only exists as a unit while flying), and a receiving station hands the delivered cargo to its neighbours.
+Cargo stations work in pairs: pick the second station from the list in the first station's menu (or tap it), then draw up to 8 waypoints on the map. The link is shown only in the station menu (no world line) and survives save/load. The sending station keeps one cargo drone, 4 charged batteries and 10 empty ones; one charged battery lasts a full round trip, and a full empty buffer stops shipments until the empties are taken out. Extra charged cells can also be shipped as cargo: the station never touches its 4-cell fuel reserve, the per-trip battery limit is configurable in the station menu (default 40, 0 = off), and the cells share the normal 200-item hold. A receiver with no outgoing link accepts battery cargo automatically and hands the surplus to its neighbours; a linked relay has to enable battery cargo too. The drone parks on the station pad between flights (it only exists as a unit while flying), and a receiving station hands the delivered cargo to its neighbours.
 
 On phones the manual flight uses an on-screen analog joystick instead of dragging the camera: the stick drives the drone and the camera follows it smoothly, so the drone stays centered and never stutters.
 

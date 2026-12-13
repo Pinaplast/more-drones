@@ -9,6 +9,7 @@ import arc.math.Interp;
 import arc.math.Mathf;
 import arc.math.geom.Point2;
 import arc.math.geom.Vec2;
+import arc.scene.ui.CheckBox;
 import arc.scene.ui.Label;
 import arc.scene.ui.layout.Table;
 import arc.struct.Seq;
@@ -136,15 +137,60 @@ public class CargoStation extends Block{
         public @Nullable Liquid transitLiquid;
         public float transitLiquidAmount;
 
+        /**
+         * How many charged cells this station may take as cargo per trip. The four
+         * fuel cells are never counted here; 0 disables battery cargo entirely.
+         */
+        public int batteryLoad = liquidMode ? 0 : 40;
+
+        // ---- battery cargo -----------------------------------------------------------
+
+        /** True when this station sends charged cells and is allowed to stock them. */
+        boolean canShipBatteries(){
+            return !liquidMode && link != -1 && batteryLoad > 0;
+        }
+
+        /**
+         * A station with no outgoing link is a pure receiver: it accepts battery cargo
+         * from a drone and dumps the surplus into neighbouring blocks. A linked relay
+         * must have battery cargo enabled, otherwise the cells would be stranded there.
+         */
+        boolean acceptsBatteryCargo(){
+            return !liquidMode && (link == -1 || canShipBatteries());
+        }
+
+        /** Charged cells above the four-cell fuel reserve, i.e. actual cargo. */
+        int batteryCargoCount(){
+            return Math.max(0, items.get(SItems.batteryCharged) - maxCharged);
+        }
+
+        /**
+         * Hard cap on charged cells this build may hold. A pure receiver may temporarily
+         * hold a full cargo hold of cells before dumping them; a linked station only
+         * stocks what it can forward.
+         */
+        int batteryCap(){
+            if(liquidMode) return maxCharged;
+            if(link == -1) return maxCharged + cargoCapacity;
+            return maxCharged + (canShipBatteries() ? batteryLoad : 0);
+        }
+
+        /** Free room for charged cells, including the four-cell fuel reserve. */
+        int batteryRoom(){
+            return Math.max(0, batteryCap() - items.get(SItems.batteryCharged));
+        }
+
         // ---- item / liquid acceptance -------------------------------------------------
 
         boolean special(Item item){
-            return item == SItems.droneKit || item == SItems.batteryCharged || item == SItems.batteryEmpty;
+            return item == SItems.droneKit || item == SItems.batteryEmpty;
         }
 
         public int cargoCount(){
             int total = items.total();
-            total -= items.get(SItems.droneKit) + items.get(SItems.batteryCharged) + items.get(SItems.batteryEmpty);
+            //charged cells up to the fuel reserve are not cargo; everything above is
+            total -= items.get(SItems.droneKit) + items.get(SItems.batteryEmpty)
+                + Math.min(items.get(SItems.batteryCharged), maxCharged);
             return Math.max(total, 0);
         }
 
@@ -157,8 +203,19 @@ public class CargoStation extends Block{
         int slotRoom(Item item){
             int reserved = away() ? 1 : 0;
             if(item == SItems.droneKit) return maxKits - items.get(item) - reserved;
-            if(item == SItems.batteryCharged) return maxCharged - items.get(item);
             if(item == SItems.batteryEmpty) return maxEmpty - items.get(item) - reserved;
+            if(item == SItems.batteryCharged){
+                //fuel slots are always open; cargo cells are only accepted when the
+                //station is configured to forward them
+                int fuelRoom = Math.max(0, maxCharged - items.get(item));
+                if(!canShipBatteries()) return fuelRoom;
+                int cargoRoom = Math.max(0, cargoCapacity - cargoCount() - inboundCargo());
+                //reserve room for cells already on an inbound drone and for our own
+                //cells that may fly back if the receiver rejects them
+                int reservedBatteries = inboundCharged() + (away() ? transit.get(SItems.batteryCharged) : 0);
+                int limitRoom = Math.max(0, batteryLoad - batteryCargoCount() - reservedBatteries);
+                return fuelRoom + Math.min(cargoRoom, limitRoom);
+            }
             if(liquidMode) return 0;
             //keep room for cargo that is already flying here, so a busy receiver cannot
             //fill up while the drone is in the air and force the cargo to fly back
@@ -174,6 +231,13 @@ public class CargoStation extends Block{
                 if(!special(item)) sum += src.transit.get(item);
             }
             return sum;
+        }
+
+        /** Charged cells on an inbound drone, reserved against this station's battery limit. */
+        int inboundCharged(){
+            CargoStationBuild src = incoming();
+            if(src == null || src.phase != phaseOut || src.jobLink != pos()) return 0;
+            return src.transit.get(SItems.batteryCharged);
         }
 
         @Override
@@ -319,6 +383,11 @@ public class CargoStation extends Block{
                 if(items.get(SItems.batteryEmpty) > 0) dump(SItems.batteryEmpty);
                 //over-capacity empties (legacy saves, failed dumps) must not block launches forever
                 if(items.get(SItems.batteryEmpty) > maxEmpty) dump(SItems.batteryEmpty);
+                //if battery cargo was switched off while cells were already aboard, hand
+                //the surplus to neighbours instead of letting it wedge the cargo hold
+                if(!liquidMode && link != -1 && batteryLoad <= 0 && batteryCargoCount() > 0){
+                    dump(SItems.batteryCharged);
+                }
                 //a receiving station pours what it got into its neighbours
                 if(receiver && phase == phaseIdle && droneId < 0) dumpCargo();
             }
@@ -465,8 +534,8 @@ public class CargoStation extends Block{
                 }
             }else{
                 if(transit.total <= 0){
-                    if(cargoCount() < minItems) return;
-                    collectCargo();
+                    if(!launchReady(target)) return;
+                    collectCargo(target);
                     if(transit.total <= 0) return;
                     if(!target.canAcceptItemsAll(transit)){
                         restoreCargo();
@@ -512,11 +581,42 @@ public class CargoStation extends Block{
             return SUnitTypes.cargoDrone.spawn(team, px, py, 90f, unit -> unit.controller(new CargoAI(pos())));
         }
 
-        void collectCargo(){
+        /**
+         * Enough cargo to justify a trip. Normal cargo uses the usual threshold. A
+         * battery-only load may launch when it reaches the configured per-trip limit,
+         * but only when the receiver actually accepts battery cargo.
+         */
+        boolean launchReady(CargoStationBuild target){
+            int batteryCargo = batteryCargoCount();
+            int normalCargo = Math.max(0, cargoCount() - batteryCargo);
+            if(normalCargo >= minItems) return true;
+            if(!canShipBatteries() || target == null || !target.acceptsBatteryCargo()) return false;
+            //the receiver's free battery room is part of the load: a capped receiver
+            //must not leave the sender permanently "ready" with cargo it cannot take
+            int room = target.batteryRoom();
+            int shipableBattery = Math.min(batteryCargo, room);
+            if(normalCargo + shipableBattery >= minItems) return true;
+            return room > 0 && batteryCargo >= Math.min(Math.min(batteryLoad, (int)minItems), room);
+        }
+
+        void collectCargo(CargoStationBuild target){
             int budget = cargoCapacity;
+            //batteries go first: a mixed station must not starve the whole battery load
+            //behind a full hold of ordinary items
+            if(canShipBatteries() && target != null && target.acceptsBatteryCargo()){
+                //never load more cells than the receiver can take: a sender with a larger
+                //per-trip limit must not keep offering a load that is rejected forever
+                int take = Math.min(batteryCargoCount(), Math.min(batteryLoad, Math.min(budget, target.batteryRoom())));
+                if(take > 0){
+                    items.remove(SItems.batteryCharged, take);
+                    transit.add(SItems.batteryCharged, take);
+                    budget -= take;
+                }
+            }
+
             for(Item item : content.items()){
                 if(budget <= 0) break;
-                if(special(item)) continue;
+                if(item == SItems.batteryCharged || special(item)) continue;
                 int take = Math.min(items.get(item), budget);
                 if(take <= 0) continue;
                 items.remove(item, take);
@@ -533,12 +633,26 @@ public class CargoStation extends Block{
         boolean canAcceptItemsAll(ItemSeq seq){
             if(liquidMode) return false;
             int sum = 0;
+            int incomingCharged = 0;
             for(var stack : seq){
                 if(stack.amount <= 0) continue;
                 if(special(stack.item)) return false;
+                if(stack.item == SItems.batteryCharged){
+                    if(!acceptsBatteryCargo()) return false;
+                    incomingCharged += stack.amount;
+                }
                 sum += stack.amount;
             }
-            return cargoCount() + sum <= cargoCapacity && items.total() + sum <= itemCapacity;
+
+            int totalAfter = items.total() + sum;
+            //while our own drone is away, keep room for the returning kit and spent cell
+            int reserved = away() ? maxKits + 1 : 0;
+            if(totalAfter + reserved > itemCapacity) return false;
+            int chargedAfter = items.get(SItems.batteryCharged) + incomingCharged;
+            if(chargedAfter > batteryCap()) return false;
+            int cargoAfter = totalAfter - items.get(SItems.droneKit) - items.get(SItems.batteryEmpty)
+                - Math.min(chargedAfter, maxCharged);
+            return cargoAfter <= cargoCapacity;
         }
 
         boolean canAcceptLiquidAll(Liquid liquid, float amount){
@@ -581,17 +695,42 @@ public class CargoStation extends Block{
                     }
                 }
             }else{
-                int room = Math.max(0, Math.min(cargoCapacity - cargoCount(), itemCapacity - items.total()));
+                int totalRoom = Math.max(0, itemCapacity - items.total());
+                int cargoRoom = Math.max(0, cargoCapacity - cargoCount());
+                //when battery cargo is switched off, returned cells still need a place to
+                //land so the periodic dump can hand them to neighbours
+                int batteryReturnCap = batteryLoad > 0 ? batteryCap() : maxCharged + cargoCapacity;
+                //refill the fuel slots before ordinary cargo can take the last free slots:
+                //a station that launched with its last cell must never sit at zero fuel
+                //with usable cells stuck in transit
+                int returnedCharged = transit.get(SItems.batteryCharged);
+                if(returnedCharged > 0){
+                    int fuelRoom = Math.max(0, maxCharged - items.get(SItems.batteryCharged));
+                    int toFuel = Math.min(returnedCharged, Math.min(fuelRoom, totalRoom));
+                    if(toFuel > 0){
+                        items.add(SItems.batteryCharged, toFuel);
+                        transit.remove(SItems.batteryCharged, toFuel);
+                        totalRoom -= toFuel;
+                    }
+                }
                 for(Item item : content.items()){
                     int amount = transit.get(item);
                     if(amount <= 0) continue;
-                    int moved = Math.min(amount, room);
+
+                    //fuel slots were already topped up above, so any cells left in
+                    //transit are surplus and belong to the cargo hold
+                    int itemRoom = cargoRoom;
+                    if(item == SItems.batteryCharged){
+                        itemRoom = Math.min(itemRoom, Math.max(0, batteryReturnCap - items.get(item)));
+                    }
+                    int moved = Math.min(amount, Math.min(itemRoom, totalRoom));
                     if(moved > 0){
                         items.add(item, moved);
                         transit.remove(item, moved);
-                        room -= moved;
+                        cargoRoom -= moved;
+                        totalRoom -= moved;
                     }
-                    if(room <= 0) break;
+                    if(totalRoom <= 0) break;
                 }
                 if(transit.total <= 0) transit.clear();
             }
@@ -602,7 +741,9 @@ public class CargoStation extends Block{
             if(!liquidMode){
                 for(Item item : content.items()){
                     if(special(item) || items.get(item) <= 0) continue;
-                    for(int i = 0; i < 8 && items.get(item) > 0; i++){
+                    //keep the four-cell fuel reserve; only surplus cells are cargo
+                    int keep = item == SItems.batteryCharged ? maxCharged : 0;
+                    for(int i = 0; i < 8 && items.get(item) > keep; i++){
                         if(!dump(item)) break;
                     }
                 }
@@ -734,6 +875,15 @@ public class CargoStation extends Block{
             }else if(value instanceof Vec2[] points){
                 setRoute(points);
             }else if(value instanceof String command){
+                if(command.startsWith("battery:")){
+                    try{
+                        batteryLoad = Mathf.clamp(Integer.parseInt(command.substring("battery:".length()).trim()), 0, cargoCapacity);
+                    }catch(NumberFormatException ignored){
+                        //malformed config from a modified client: keep the current limit
+                    }
+                    syncNow();
+                    return;
+                }
                 switch(command){
                     case "unlink" -> {
                         link = -1;
@@ -749,6 +899,16 @@ public class CargoStation extends Block{
                 }
                 syncNow();
             }
+        }
+
+        /**
+         * Battery limit is the only local setting; link and route are positional and
+         * must not be copied. Returning it here also lets a rejected config packet roll
+         * the client back to the server's value instead of leaving the UI desynced.
+         */
+        @Override
+        public @Nullable Object config(){
+            return liquidMode ? null : "battery:" + batteryLoad;
         }
 
         /**
@@ -898,6 +1058,44 @@ public class CargoStation extends Block{
                 partner.setText(partnerText());
             });
 
+            //a pure receiver accepts battery cargo automatically and has no per-trip
+            //limit, so the setting is only meaningful on a station with an outgoing link
+            if(!liquidMode && link != -1){
+                table.table(t -> {
+                    CheckBox toggle = t.check(Core.bundle.get("more-drones.station.battery-cargo"), batteryLoad > 0, b ->
+                        configure("battery:" + (b ? (batteryLoad > 0 ? batteryLoad : 40) : 0))
+                    ).left().get();
+                    //the periodic update below must not send a config packet back to the server
+                    toggle.setProgrammaticChangeEvents(false);
+                    t.row();
+
+                    t.table(row -> {
+                        row.add(Core.bundle.get("more-drones.station.battery-limit")).left().padRight(6f);
+                        row.button("-", () -> configure("battery:" + Math.max(0, batteryLoad - 10))).size(42f, 34f);
+                        Label load = new Label("");
+                        row.add(load).width(40f).center();
+                        row.button("+", () -> configure("battery:" + Math.min(cargoCapacity, batteryLoad + 10))).size(42f, 34f);
+                        row.add("/ " + cargoCapacity).left().padLeft(4f);
+                        row.update(() -> load.setText(String.valueOf(batteryLoad)));
+                    }).left().row();
+
+                    Label batteryStats = new Label("");
+                    t.add(batteryStats).left().colspan(5).padTop(2f).row();
+
+                    Label hint = new Label(Core.bundle.get("more-drones.station.battery-hint"));
+                    hint.setWrap(true);
+                    t.add(hint).left().width(300f).row();
+
+                    t.update(() -> {
+                        toggle.setChecked(batteryLoad > 0);
+                        batteryStats.setText(Core.bundle.format("more-drones.station.battery-stats",
+                            Math.min(items.get(SItems.batteryCharged), maxCharged), maxCharged,
+                            batteryCargoCount(), batteryLoad,
+                            cargoCount(), cargoCapacity));
+                    });
+                }).colspan(2).padBottom(4f).row();
+            }
+
             table.table(t -> {
                 t.add(new Label(Core.bundle.get("more-drones.station.pick-title"))).left().colspan(2).padBottom(2f).row();
                 Seq<CargoStationBuild> options = linkOptions();
@@ -938,7 +1136,13 @@ public class CargoStation extends Block{
             if(items.get(SItems.batteryCharged) <= 0) return Core.bundle.get("more-drones.station.status.no-battery");
             if(items.get(SItems.batteryEmpty) >= maxEmpty) return Core.bundle.get("more-drones.station.status.empties-full");
             if(!powered()) return Core.bundle.get("more-drones.station.status.no-power");
-            boolean empty = liquidMode ? liquids.currentAmount() < minLiquid : cargoCount() < minItems;
+            CargoStationBuild target = partner();
+            int batteryCargo = batteryCargoCount();
+            if(!liquidMode && target != null && !target.acceptsBatteryCargo()
+                && batteryCargo > 0 && cargoCount() - batteryCargo < minItems){
+                return Core.bundle.get("more-drones.station.status.battery-rejected");
+            }
+            boolean empty = liquidMode ? liquids.currentAmount() < minLiquid : !launchReady(target);
             if(empty) return Core.bundle.get("more-drones.station.status.waiting");
             return Core.bundle.get("more-drones.station.status.ready");
         }
@@ -989,6 +1193,11 @@ public class CargoStation extends Block{
         // ---- persistence -------------------------------------------------------------
 
         @Override
+        public byte version(){
+            return 1;
+        }
+
+        @Override
         public void write(Writes write){
             super.write(write);
             write.f(cooldown);
@@ -1019,6 +1228,7 @@ public class CargoStation extends Block{
 
             write.s((short)(transitLiquid == null ? -1 : transitLiquid.id));
             write.f(transitLiquidAmount);
+            write.s((short)Mathf.clamp(batteryLoad, 0, cargoCapacity));
         }
 
         @Override
@@ -1061,6 +1271,12 @@ public class CargoStation extends Block{
                 transitLiquidAmount = 0f;
             }else{
                 transitLiquidAmount = Mathf.clamp(transitLiquidAmount, 0f, cargoLiquidCapacity);
+            }
+            if(revision >= 1){
+                batteryLoad = Mathf.clamp((int)read.s(), 0, cargoCapacity);
+            }else{
+                //pre-0.5 saves never held charged cells as cargo: new stations default on
+                batteryLoad = liquidMode ? 0 : 40;
             }
             if(navIndex > route.size) navIndex = 0;
         }

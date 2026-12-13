@@ -1,4 +1,4 @@
-# Balance (0.4.1)
+# Balance (0.5.0)
 
 This file records the numbers shipped in the More Drones production chain.
 
@@ -100,6 +100,18 @@ Research costs (items):
 | Cargo drone (item) | 100 silicon, 80 titanium |
 | Cargo station | 1800 titanium, 3000 lead, 1200 silicon, 500 metaglass + produce one cargo drone |
 | Liquid station | 1800 titanium, 3000 lead, 1200 silicon, 700 metaglass + produce one cargo drone |
+
+## 0.5.0 changes
+
+Charged battery cargo for cargo stations; no recipe, power, cost, research or tech-tree changes.
+
+- A station keeps 4 charged cells as fuel. Charged cells above that reserve can be shipped as cargo with a per-station limit: default **40 per trip**, `0` disables battery cargo. They share the 200-item hold, so the cap is 200 battery cargo + 4 fuel + 1 kit + 10 empty = 215.
+- Battery cargo is collected before ordinary items, so a mixed station cannot starve the battery load behind a full hold.
+- A battery-only trip launches when the load reaches `min(limit, 40)`; ordinary cargo still uses the usual 40-item threshold. A full 40-cell load is enough to launch without ore.
+- A receiver with no outgoing link accepts battery cargo automatically and unloads the surplus into neighbours, keeping 4 cells as fuel. A linked relay must enable battery cargo, otherwise the sender will not load cells for it. The sender also caps each load to the receiver's free battery room, so different per-station limits do not jam the link.
+- Battery cargo is explosive: at the default limit, 4 fuel + 40 cargo cells contribute 88 explosiveness (charged item explosiveness is 2). A full 200-cell hold is a deliberate risk, not a free energy depot.
+- Saves: building IO version 1. Pre-0.5 stations load with the 40-cell default and no battery cargo in transit, so old saves keep working.
+- Multiplayer: the per-station limit is sent through the normal reliable config packet; the server remains authoritative. A pure receiver accepts batteries without its own setup.
 
 ## 0.4.1 changes
 
