@@ -65,23 +65,23 @@ Total power draw of a fully running line: 240 + 240 + 480 + 1080 + 100 = **2140/
 
 ## Research placement
 
-With ECLIPSE installed, the entry points hang off ECLIPSE resource nodes instead of generic vanilla nodes. Node names below were checked against the installed `palle00eclipse-build.zip` (content names are prefixed with the mod name `eclipse-`; ECLIPSE builds a TechNode for every content in its families, so all of these exist).
+The chain follows the vanilla progression; ECLIPSE nodes are not used as gate parents.
 
-| Our node | Parent (both vanilla and ECLIPSE) |
+| Our node | Parent |
 |---|---|
-| Plastic factory | `eclipse-polyethylene` (ECLIPSE) / `oil-extractor` (vanilla) |
+| Plastic factory | `oil-extractor` (vanilla), also requires `spore-pod` researched |
 | Battery factory | `battery-large` (vanilla) |
 | Charger | child of battery factory node |
-| Shahed factory | `air-factory` (vanilla mid-game) |
+| Shahed factory | `air-factory` (vanilla mid-game), also requires our plastic factory and plastic researched |
 | Warhead factory | `pyratite-mixer` (vanilla) |
 | Launcher | child of shahed factory node |
 | Drone unit | child of launcher node |
 
 Why these parents:
 
-- `eclipse-polyethylene` is ECLIPSE's first plastic, so "we make our own plastic" follows it naturally; without ECLIPSE the plastic factory uses `oil-extractor`;
+- `oil-extractor` starts the vanilla oil line, and the plastic recipe needs both oil and spore pods, so the plastic factory waits for the `spore-pod` research too; the research cost is deliberately high because it gives plastic without plastanium or ECLIPSE;
 - the battery line is gated by the vanilla **large battery**: a rechargeable cell is the exact analogue of our empty battery, and it puts the line at the titanium tier without needing ECLIPSE's electronics;
-- `eclipse-control-unit` was the original gate for the Shahed branch, but it sits at the end of ECLIPSE's electronics chain; the drone line is mid-game content, so it hangs off the vanilla `air-factory` in both trees;
+- the drone line is mid-game content, so its factory stays on the vanilla `air-factory`, but it requires our plastic factory and the plastic item to be researched first; the launcher and everything below it inherit that gate through the tree;
 - the warhead is a pyratite recipe, so its factory hangs off the vanilla `pyratite-mixer`;
 - the rest of the chain stays attached to our own nodes, so it reads as one branch instead of five unrelated roots.
 
@@ -89,10 +89,10 @@ Research costs (items):
 
 | Node | Cost |
 |---|---|
-| Plastic factory | 60 copper, 50 lead, 40 graphite |
+| Plastic factory | 300 copper, 240 lead, 180 graphite, 120 silicon, 60 metaglass + research spore pod |
 | Battery factory | 500 titanium, 1000 lead, 500 silicon |
 | Battery charger | 250 titanium, 600 lead, 300 silicon |
-| Shahed factory | 120 copper, 110 lead, 90 silicon, 90 titanium, 60 metaglass |
+| Shahed factory | 120 copper, 110 lead, 90 silicon, 90 titanium, 60 metaglass + research plastic factory and plastic |
 | Warhead factory | 130 copper, 110 lead, 90 silicon, 80 titanium, 60 metaglass |
 | Launcher | 150 copper, 130 lead, 100 silicon, 90 titanium, 60 metaglass |
 | Drone unit | 50 silicon, 40 titanium |
@@ -100,6 +100,14 @@ Research costs (items):
 | Cargo drone (item) | 100 silicon, 80 titanium |
 | Cargo station | 1800 titanium, 3000 lead, 1200 silicon, 500 metaglass + produce one cargo drone |
 | Liquid station | 1800 titanium, 3000 lead, 1200 silicon, 700 metaglass + produce one cargo drone |
+
+## 0.5.1 changes
+
+Tech tree rework; no recipe, power or build-cost changes.
+
+- The plastic factory is now always attached to the vanilla `oil-extractor` (ECLIPSE's `eclipse-polyethylene` is no longer a parent) and additionally requires the `spore-pod` research. Its research cost is raised to 300 copper / 240 lead / 180 graphite / 120 silicon / 60 metaglass because it bypasses plastanium.
+- The Shahed factory stays on the vanilla `air-factory`, but now requires both the plastic factory and the plastic item to be researched before it opens. The launcher, Shahed drone and cargo drone branch inherit that gate through the tree.
+- Battery, warhead and cargo-station research placement is unchanged.
 
 ## 0.5.0 changes
 

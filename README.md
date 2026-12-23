@@ -6,7 +6,9 @@ A Mindustry **v160** (Serpulo) Java mod: a small production chain and a kamikaze
 
 ## Status
 
-Current release: **0.5.0**. The **balance pass is done**: production times, power draw, block costs and research costs are final for now. Build costs match vanilla blocks of the same tier, and the tech tree attaches to vanilla and ECLIPSE nodes. The mod is not abandoned - development continues with new content, fixes and further balance tweaks in later versions.
+Current release: **0.5.1**. The **balance pass is done**: production times, power draw, block costs and research costs are final for now. Build costs match vanilla blocks of the same tier, and the tech tree follows the vanilla oil/spore-pod and air-factory progression. The mod is not abandoned - development continues with new content, fixes and further balance tweaks in later versions.
+
+0.5.1 reworks the tech tree: the plastic factory follows the vanilla oil extractor and additionally requires spore pods, with a deliberately steep research cost; the Shahed factory stays on the vanilla air factory but unlocks only after the plastic factory and plastic are researched. Recipes, power, build costs and the rest of the tree are unchanged.
 
 0.5.0 adds charged-battery cargo to the logistics line: a cargo station always keeps its 4-cell fuel reserve and can ship extra charged cells as cargo up to a per-station limit (default 40 per trip, 0 = off). Battery cargo shares the 200-item hold, is explosive, and a pure receiver unloads the surplus into neighbouring blocks.
 
@@ -30,15 +32,15 @@ On phones the manual flight uses an on-screen analog joystick instead of draggin
 
 ## Tech tree
 
-Most of the branch is pure research. The two cargo stations additionally require the first cargo drone kit to be produced before they can be researched.
+Most of the branch is pure research. The plastic factory needs spore pods researched on top of its oil-extractor parent, and the Shahed factory needs the plastic factory and plastic researched before it opens. The two cargo stations additionally require the first cargo drone kit to be produced before they can be researched.
 
 | Our node | Parent |
 |---|---|
-| Plastic factory | ECLIPSE polyethylene, or the vanilla oil extractor without ECLIPSE |
+| Plastic factory | vanilla **oil extractor**, also requires spore pods researched |
 | Battery factory | vanilla **large battery**, research paid in titanium |
 | Battery charger | child of the battery factory |
 | Warhead factory | vanilla **pyratite mixer** |
-| Shahed factory | vanilla **air factory** |
+| Shahed factory | vanilla **air factory**, also requires the plastic factory and plastic researched |
 | Shahed launcher | child of the Shahed factory |
 | Shahed drone | child of the launcher |
 | Cargo drone factory | child of our **Shahed factory** |
@@ -46,7 +48,7 @@ Most of the branch is pure research. The two cargo stations additionally require
 | Cargo station | vanilla **titanium conveyor**, requires one produced cargo drone |
 | Liquid station | vanilla **pulse conduit**, requires one produced cargo drone |
 
-The warhead is a pyratite recipe (30 pyratite, 30 lead, 10 metaglass), so it opens together with pyratite production. The battery line follows the large battery and costs 500 titanium / 1000 lead / 500 silicon (charger: 250 titanium / 600 lead / 300 silicon). The cargo drone factory follows the Shahed branch. Both stations are placed next to the vanilla titanium conveyor and pulse conduit and cost 1800 titanium / 3000 lead / 1200 silicon, but they cannot be researched until the first cargo drone kit has been produced. Full numbers are in [BALANCE.md](BALANCE.md).
+The plastic factory follows the vanilla oil extractor and requires spore pods to be researched; its research is deliberately expensive (300 copper / 240 lead / 180 graphite / 120 silicon / 60 metaglass) because it bypasses plastanium. The plastic item is a free child of the plastic factory. The Shahed factory stays on the vanilla air factory but only opens after the plastic factory and plastic are researched; the launcher, Shahed drone and cargo drone branch inherit that gate through the tree. The warhead is a pyratite recipe (30 pyratite, 30 lead, 10 metaglass), so it opens together with pyratite production. The battery line follows the large battery and costs 500 titanium / 1000 lead / 500 silicon (charger: 250 titanium / 600 lead / 300 silicon). Both stations are placed next to the vanilla titanium conveyor and pulse conduit and cost 1800 titanium / 3000 lead / 1200 silicon, but they cannot be researched until the first cargo drone kit has been produced. Full numbers are in [BALANCE.md](BALANCE.md).
 
 ## Build
 
